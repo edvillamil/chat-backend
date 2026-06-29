@@ -20,7 +20,7 @@ funciona end-to-end vía STOMP sobre WebSocket; el frontend conecta contra este 
 - groupId `com.andres.course.claude.springboot`, artifactId `2-chat-backend`.
 - Paquete base: `com.andres.course.claude.springboot.chatbackend.app`.
 - Dependencias: web (MVC), validation, data-jpa, **websocket**, actuator, devtools,
-  **h2** (BD actual) y **postgresql** (driver listo para migrar a Supabase).
+  **postgresql** (BD de la app, runtime) y **h2** (solo `test`).
 
 ## Comandos
 
@@ -28,9 +28,11 @@ funciona end-to-end vía STOMP sobre WebSocket; el frontend conecta contra este 
 - `mvnw.cmd -DskipTests clean compile` — compilar (gate de verificación).
 - `mvnw.cmd test` — ejecutar tests.
 
-> Windows: usar `mvnw.cmd`. La app **arranca sin configuración extra** usando H2 en
-> memoria. Consola H2 en http://localhost:8080/h2-console (JDBC URL `jdbc:h2:mem:chat`,
-> usuario `sa`, sin contraseña).
+> Windows: usar `mvnw.cmd`. La app necesita las credenciales de la BD (Supabase): se leen
+> de `src/main/resources/application-local.properties` (ignorado por git) o de variables de
+> entorno `SUPABASE_DB_URL` / `SUPABASE_DB_USER` / `SUPABASE_DB_PASSWORD`. Sin ellas la app
+> no arranca (fail-fast). Los **tests** usan H2 en memoria (`src/test/resources/application.properties`),
+> así que `mvnw.cmd test` no necesita Supabase.
 
 ## Arquitectura (capas)
 
@@ -78,17 +80,27 @@ orígenes, métodos GET/POST).
 El frontend reemplazará los stubs `// Pendiente:` de
 `../1-chat-react/src/hooks/useChatSession.js` con un cliente STOMP.
 
-## Persistencia: H2 (ahora) → Supabase (después)
+## Persistencia: PostgreSQL (Supabase)
 
-Actualmente **H2 en memoria** (cero config; ver `application.properties`). Los datos se
-pierden al reiniciar. Para migrar a Supabase (PostgreSQL): descomentar el bloque Supabase
-en `application.properties`, quitar el bloque H2 y definir por entorno:
+Los mensajes (`Message`) se persisten en **PostgreSQL en Supabase** (`ddl-auto=update`).
+`application.properties` toma la conexión de variables de entorno / un archivo local
+**ignorado por git**:
 
 ```
-SUPABASE_DB_URL=jdbc:postgresql://<host>:5432/postgres
-SUPABASE_DB_USER=...
+SUPABASE_DB_URL=jdbc:postgresql://<host>:5432/postgres?sslmode=require
+SUPABASE_DB_USER=postgres        # o postgres.<project-ref> si se usa el pooler
 SUPABASE_DB_PASSWORD=...
 ```
+
+> **Conexión directa vs pooler.** La conexión directa `db.<ref>.supabase.co:5432` es
+> **solo IPv6**; en redes sin IPv6 falla con `UnknownHostException`. Usar entonces el
+> **Session pooler** (IPv4): host `aws-1-<region>.pooler.supabase.com:5432` y usuario
+> `postgres.<project-ref>` (el host exacto está en el dashboard → Connect → Session pooler).
+> Para Spring + Hibernate, **session pooler (5432)**, no el transaction pooler (6543).
+
+Para desarrollo local hay un `src/main/resources/application-local.properties`
+(gitignored) con la URL del pooler y la contraseña; `application.properties` lo carga con
+`spring.config.import=optional:...`. Los **tests** usan H2 (`src/test/resources/`).
 
 ## Skill
 

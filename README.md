@@ -7,7 +7,7 @@ servicio por **WebSocket/STOMP** (mensajes y presencia) más una API REST para e
 
 - **Java 21** (LTS) · **Spring Boot 4.1** · **Maven** (con Maven Wrapper) · packaging `jar`.
 - Spring Web (MVC) · WebSocket/STOMP · Spring Data JPA · Bean Validation · Actuator.
-- **H2 en memoria** (desarrollo). Driver **PostgreSQL** incluido para migrar a Supabase.
+- **PostgreSQL** (Supabase) para persistencia. H2 solo para los tests.
 - Paquete base: `com.andres.course.claude.springboot.chatbackend.app`.
 
 ## 🚀 Cómo ejecutarlo
@@ -60,20 +60,26 @@ Broker en memoria sobre `/topic` (broadcast) y `/queue` (respuestas por usuario)
 La presencia es **efímera** (en memoria): al cerrarse la sesión WebSocket —logout, cierre
 de pestaña o caída de red— el usuario se quita automáticamente y se difunde la lista.
 
-## 🗄️ Persistencia: H2 → Supabase
+## 🗄️ Persistencia: PostgreSQL (Supabase)
 
-Por defecto **H2 en memoria** (cero configuración; los datos se pierden al reiniciar).
-Consola: `http://localhost:8080/h2-console` (JDBC URL `jdbc:h2:mem:chat`, usuario `sa`, sin
-contraseña).
-
-Para migrar a **Supabase (PostgreSQL)**: en `src/main/resources/application.properties`
-descomenta el bloque de Supabase, quita el de H2 y define por entorno:
+Los mensajes se guardan en **PostgreSQL en Supabase** (`ddl-auto=update`, persisten entre
+reinicios). La conexión **no se versiona**: `application.properties` la toma de variables de
+entorno o de `src/main/resources/application-local.properties` (ignorado por git):
 
 ```ini
-SUPABASE_DB_URL=jdbc:postgresql://<host>:5432/postgres
-SUPABASE_DB_USER=...
+SUPABASE_DB_URL=jdbc:postgresql://<host>:5432/postgres?sslmode=require
+SUPABASE_DB_USER=postgres
 SUPABASE_DB_PASSWORD=...
 ```
+
+> ⚠️ **Usa el Session pooler, no la conexión directa.** `db.<ref>.supabase.co` es solo
+> IPv6 y falla en redes sin IPv6. En el dashboard (**Connect → Session pooler**) copia el
+> host `aws-1-<region>.pooler.supabase.com:5432`; con el pooler el usuario es
+> `postgres.<project-ref>`. Para Spring/Hibernate usa el **session pooler (5432)**, no el
+> de transacción (6543).
+
+Los **tests** usan H2 en memoria (`src/test/resources/application.properties`), así que
+`mvnw.cmd test` no requiere Supabase.
 
 ## 📁 Estructura
 
